@@ -1,0 +1,61 @@
+{
+  "manifest_version": 3,
+  "name": "UnAlgo",
+  "version": "0.1.0",
+  "description": "Newest-first feeds, and Top of the day, week, month, year or all time, for the social sites you already use.",
+  "minimum_chrome_version": "121",
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": { "default_title": "Open UnAlgo" },
+  "background": { "service_worker": "background.js", "scripts": ["background.js"], "type": "module" },
+  "permissions": ["storage", "unlimitedStorage"],
+  "host_permissions": [
+    "https://x.com/*",
+    "https://*.reddit.com/*",
+    "https://www.youtube.com/*",
+    "https://www.instagram.com/*",
+    "https://www.threads.com/*",
+    "https://www.facebook.com/*",
+    "https://www.tiktok.com/*",
+    "https://bsky.app/*",
+    "https://*.cdninstagram.com/*",
+    "https://*.fbcdn.net/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://x.com/*",
+        "https://www.youtube.com/*",
+        "https://www.instagram.com/*",
+        "https://www.threads.com/*",
+        "https://www.tiktok.com/*",
+        "https://bsky.app/*"
+      ],
+      "js": ["content/hook.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://x.com/*",
+        "https://www.reddit.com/*",
+        "https://old.reddit.com/*",
+        "https://www.youtube.com/*",
+        "https://www.instagram.com/*",
+        "https://www.threads.com/*",
+        "https://www.facebook.com/*",
+        "https://www.tiktok.com/*",
+        "https://bsky.app/*"
+      ],
+      "js": ["sites.js", "content/page.js"],
+      "run_at": "document_start"
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "unalgo@unalgo.local",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": { "required": ["none"] }
+    },
+    "gecko_android": { "strict_min_version": "142.0" }
+  }
+}

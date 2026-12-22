@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UnAlgo</title>
+<link rel="icon" href="../icons/32.png">
+<link rel="stylesheet" href="feed.css">
+</head>
+<body>
+<header>
+  <a class="name" href="?">UnAlgo</a>
+  <nav id="sorts" aria-label="Sort"></nav>
+</header>
+<div class="bar">
+  <nav id="windows" aria-label="Time range"></nav>
+  <nav id="scopes" aria-label="Whose posts"></nav>
+</div>
+<main>
+  <section aria-label="Posts">
+    <p id="summary" role="status"></p>
+    <p id="warning" hidden></p>
+    <ol id="posts"></ol>
+    <button id="more" type="button" hidden>Show 50 more</button>
+  </section>
+  <aside aria-label="Your sites">
+    <h1>Your sites</h1>
+    <ul id="sites"></ul>
+    <p class="fine">Posts are saved in this browser and sent nowhere. <button id="delete" type="button" class="link">Delete them all</button></p>
+  </aside>
+</main>
+<script type="module" src="feed.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "name": "unalgo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Newest-first feeds and honest Top sorting for the social sites you already use.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test --test-reporter=spec test/unit.test.js",
+    "test:browser": "node --test --test-reporter=spec 'test/browser/*.test.js'",
+    "zip": "mkdir -p dist && rm -f dist/unalgo.zip && cd extension && zip -qr ../dist/unalgo.zip ."
+  }
+}
