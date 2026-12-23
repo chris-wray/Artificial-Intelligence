@@ -5,7 +5,7 @@ A browser extension that takes the algorithm out of your social feeds.
 - **Newest first.** Can open a site's home page on its newest-first or following feed instead of the ranked one.
 - **Top of the hour, day, week, month, year or all time.** Straight from Reddit for Reddit. For other sites, a list of what the accounts you follow posted, ranked by likes or views. Also New, Rising and Most discussed.
 
-**Not yet confirmed on the live sites.** Reddit is the most likely to work, then YouTube. X is rolling out a rebuilt website that UnAlgo can't read yet.
+**Mostly not yet confirmed on the live sites.** YouTube collecting was checked on a public channel page on 23 December 2026, signed out, so not on a real Subscriptions feed. Reddit and the rest haven't been. X is rolling out a rebuilt website that UnAlgo can't read yet.
 
 ## Reddit on your phone
 
@@ -79,7 +79,7 @@ Posts stay in this browser. There is no server, account or tracking. The only re
 
 ## Known limits
 
-- **It hasn't been run against the live sites yet.** Tests use local stand-ins built from the response formats that yt-dlp, gallery-dl and youtubei.js read, and for the phone script from Reddit's published source code, which is from 2017. Addresses for Threads, Facebook and TikTok are the least certain.
+- **It has hardly been run against the live sites** (see the top). Tests use local stand-ins built from the response formats that yt-dlp, gallery-dl and youtubei.js read, and for the phone script from Reddit's published source code, which is from 2017. Addresses for Threads, Facebook and TikTok are the least certain.
 - YouTube dates and counts are read from English text ("3 days ago" or "3d ago"), so YouTube must be set to English.
 - Reddit needs you signed in, and is limiting who can use old Reddit (see above).
 - X allows about 50 searches in 15 minutes, so collecting from many accounts stops early, and trying again starts from the newest post.
