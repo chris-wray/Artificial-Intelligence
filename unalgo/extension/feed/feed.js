@@ -65,12 +65,37 @@ function coverage(site) {
   if (site.id === 'reddit') return 'Asks Reddit directly for its top 100.';
   const c = settings.collected[`${site.id}:${view.window}`];
   if (!c) return site.note ?? 'Only has what you’ve scrolled past.';
-  const kind = c.floor ? `Posts with ${c.floor.toLocaleString()}+ likes` : 'Every post';
-  const complete = c.outcome === 'reached' || (c.outcome === 'ended' && site.id === 'x');
-  const reach = complete
+  return [failure(site, c), reach(site, c)].filter(Boolean).join(' ');
+}
+
+function failure(site, c) {
+  if (!c.failed) return null;
+  const why = {
+    'signed-out': `you were signed out of ${site.name}`,
+    unreadable: `UnAlgo couldn’t read the dates on most of ${site.name}’s posts`,
+    empty: `${site.name} showed no posts`,
+    error: `${site.name} answered with an error`,
+    limited: `${site.name} asked it to slow down`,
+  }[c.failed] ?? 'it was stopped early';
+  return `Found nothing ${ago(c.failedAt)}: ${why}.`;
+}
+
+// What the last collection that found anything covers.
+function reach(site, c) {
+  if (!c.reached) return null;
+  const kind = c.floor ? `Posts with ${c.floor.toLocaleString()}+ likes` : site.every ?? 'Every post';
+  const complete = c.outcome === 'reached';
+  const span = complete
     ? c.since ? `since ${day(c.since)}` : 'the site would show'
-    : c.reached ? `back to ${day(c.reached)}, where it stopped` : null;
-  return reach ? `${kind} ${reach}. Collected ${ago(c.at)}.` : `Collecting found nothing ${ago(c.at)}.`;
+    : `back to ${day(c.reached)}, where it stopped`;
+  return `${kind} ${span}. Collected ${ago(c.at)}.`;
+}
+
+// Says so when a site's list doesn't go back as far as its time range.
+function gap() {
+  const c = settings.collected[`${view.site}:${view.window}`];
+  if (!c?.reached || c.outcome === 'reached' || !SORTS[view.sort].windowed) return '';
+  return ` Only goes back to ${day(c.reached)}, not the whole ${windowLabel(view.window)}.`;
 }
 
 function summary(rows) {
@@ -85,7 +110,7 @@ function summary(rows) {
     rising: `from the past 24 hours, most ${mixed ? 'votes' : unit ?? 'votes'} per hour first${mixed ? ', compared within each site' : ''}.`,
     discussed: `most replies first${mixed ? ', compared within each site' : ''}.`,
   }[view.sort];
-  return `${count}, ${how}`;
+  return `${count}, ${how}${gap()}`;
 }
 
 // ------------------------------------------------------------ Drawing
@@ -249,7 +274,7 @@ $('delete').onclick = async () => {
   if (!confirm('Delete every post UnAlgo has saved in this browser?')) return;
   await deleteEverything();
   await chrome.storage.local.remove('collected');
-  load();
+  location.reload(); // also forgets which Reddit lists it has just fetched
 };
 
 show();

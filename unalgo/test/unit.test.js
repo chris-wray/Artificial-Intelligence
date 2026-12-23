@@ -50,6 +50,25 @@ test('YouTube: reads rough counts and dates, and keeps the order given', () => {
   assert.equal(posts[0].err, DAY / 2);
 });
 
+test('YouTube: reads shortened counts and dates', () => {
+  const v = (id, views, ago, label) => f.ytVideo({ id: id.repeat(11), title: id, channel: '1984', views, ago, label });
+  const ctx = { now, following: true };
+  const posts = parse('youtube', f.ytBrowse([
+    v('a', '12K', '3d ago', '3 days ago'), v('b', '1.2M', '14h ago'), v('c', '345', '2w ago'), v('d', '9', '5mo ago', '5 months ago'),
+    v('e', '7', 'vor 3 Tagen'),
+  ]), ctx);
+  assert.deepEqual(posts.map((p) => [p.text, p.author, p.score]), [['a', '1984', 12_000], ['b', '1984', 1_200_000], ['c', '1984', 345], ['d', '1984', 9]]);
+  assert.deepEqual(posts.map((p) => p.err), [DAY / 2, HOUR / 2, 3.5 * DAY, 15.2 * DAY]);
+  assert.equal(ctx.undated, 1);
+});
+
+test('YouTube: videos stay in order from one batch to the next', () => {
+  const batch = (names) => f.ytBrowse(names.map((n) => f.ytVideo({ id: n.repeat(11), title: n, channel: 'C', views: '1K', ago: '3d ago' })));
+  const first = parse('youtube', batch(['a', 'b']), { now });
+  const second = parse('youtube', batch(['c', 'd']), { now, after: 2 });
+  assert.deepEqual([...second, ...first].sort((x, y) => y.at - x.at).map((p) => p.text), ['a', 'b', 'c', 'd']);
+});
+
 test('YouTube: reads the older videoRenderer layout', () => {
   const [p] = parse('youtube', { x: [{ videoRenderer: {
     videoId: 'ddddddddddd', title: { runs: [{ text: 'Old' }] }, ownerText: { runs: [{ text: 'Chan' }] },
@@ -61,8 +80,13 @@ test('YouTube: reads the older videoRenderer layout', () => {
 test('counts and ages', () => {
   assert.equal(parseCount('987K views'), 987_000);
   assert.equal(parseCount(''), null);
+  assert.equal(parseCount('1.2 million views'), 1_200_000);
+  assert.equal(parseCount('12 thousand views'), 12_000);
   assert.equal(parseAgo('1 hour ago', now).at, now - 1.5 * HOUR);
   assert.equal(parseAgo('Premieres tomorrow', now), null);
+  for (const [short, long] of [['5m ago', '5 minutes ago'], ['5 min ago', '5 minutes ago'], ['5mo ago', '5 months ago'], ['3w ago', '3 weeks ago'], ['8 yr ago', '8 years ago'], ['Streamed 3d ago', '3 days ago']]) {
+    assert.deepEqual(parseAgo(short, now), parseAgo(long, now), short);
+  }
 });
 
 test('Instagram: skips ads, marks suggestions as not followed, picks a small image', () => {

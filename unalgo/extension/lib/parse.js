@@ -96,21 +96,30 @@ const UNITS = {
   second: 1e3, minute: 60e3, hour: HOUR, day: DAY, week: 7 * DAY, month: 30.4 * DAY, year: 365 * DAY,
 };
 
-// "3 days ago" means somewhere between 3 and 4 days, so aim for the middle.
+const SHORT_UNITS = {
+  s: 'second', sec: 'second', m: 'minute', min: 'minute', h: 'hour', hr: 'hour', d: 'day',
+  w: 'week', wk: 'week', mo: 'month', y: 'year', yr: 'year',
+};
+const UNIT_NAMES = [...Object.keys(UNITS), ...Object.keys(SHORT_UNITS)].sort((a, b) => b.length - a.length);
+const AGO = new RegExp(`(\\d+)\\s*(${UNIT_NAMES.join('|')})s?\\.?\\s+ago\\b`, 'i');
+
+// Reads "3 days ago" and the short "3d ago". Three days ago means somewhere
+// between 3 and 4 days, so aim for the middle.
 export function parseAgo(text, now) {
-  const m = /(\d+)\s+(second|minute|hour|day|week|month|year)s?\s+ago/i.exec(text || '');
+  const m = AGO.exec(text || '');
   if (!m) return null;
-  const unit = UNITS[m[2].toLowerCase()];
+  const name = m[2].toLowerCase();
+  const unit = UNITS[SHORT_UNITS[name] ?? name];
   return { at: Math.round(now - (Number(m[1]) + 0.5) * unit), err: unit / 2 };
 }
 
 export function parseCount(text) {
   if (/^no views/i.test(text || '')) return 0;
-  const m = /([\d.,]+)\s*([KMB])?\s*(views|watching)?/i.exec(text || '');
+  const m = /([\d.,]+)\s*(K|M|B|thousand|million|billion)?\b/i.exec(text || '');
   if (!m) return null;
   const n = Number(m[1].replace(/,/g, ''));
   if (!Number.isFinite(n)) return null;
-  return Math.round(n * ({ K: 1e3, M: 1e6, B: 1e9 }[(m[2] || '').toUpperCase()] ?? 1));
+  return Math.round(n * ({ K: 1e3, T: 1e3, M: 1e6, B: 1e9 }[(m[2] || '')[0]?.toUpperCase()] ?? 1));
 }
 
 const ytText = (t) => t?.simpleText ?? t?.content ?? t?.runs?.map((r) => r.text).join('') ?? '';
@@ -119,14 +128,19 @@ function parseYouTube(json, ctx) {
   const out = [];
   const add = (id, title, author, viewsText, agoText) => {
     const when = parseAgo(agoText, ctx.now);
-    if (!id || !when) return; // upcoming and live videos have no age yet
+    if (!id || !when) {
+      // Live and upcoming videos have no age yet. If nothing has one, YouTube
+      // has changed its wording or isn't in English.
+      ctx.undated++;
+      return;
+    }
     out.push(post('youtube', id, {
       url: `https://www.youtube.com/watch?v=${id}`,
       author,
       text: title,
       image: `https://i.ytimg.com/vi/${id}/mqdefault.jpg`,
       // Everything "3 days ago" would tie; a second apart keeps YouTube's order.
-      at: when.at - out.length * 1000,
+      at: when.at - (ctx.after + out.length) * 1000,
       err: when.err,
       score: parseCount(viewsText),
       followed: ctx.following,
@@ -138,12 +152,16 @@ function parseYouTube(json, ctx) {
       const v = o.lockupViewModel;
       if (v.contentType !== 'LOCKUP_CONTENT_TYPE_VIDEO') return true;
       const meta = v.metadata?.lockupMetadataViewModel;
-      const rows = meta?.metadata?.contentMetadataViewModel?.metadataRows ?? [];
-      const parts = rows.flatMap((r) => r.metadataParts ?? []).map((p) => ytText(p.text));
-      const views = parts.find((p) => /\bviews?$/i.test(p));
-      const ago = parts.find((p) => parseAgo(p, 0));
-      const author = parts.find((p) => p && p !== views && p !== ago);
-      add(v.contentId, ytText(meta?.title), author ?? '', views, ago);
+      // Rows hold the channel, then views and age. The visible text is cut
+      // short ("12K", "3d ago"); the label for screen readers is in full.
+      const rows = (meta?.metadata?.contentMetadataViewModel?.metadataRows ?? [])
+        .map((row) => (row.metadataParts ?? []).map((p) => ({ text: ytText(p.text), label: p.accessibilityLabel })));
+      const ageOf = (p) => [p.label, p.text].find((t) => parseAgo(t, 0));
+      const stats = rows.findLast((row) => row.some(ageOf)) ?? [];
+      const age = stats.findLast(ageOf);
+      const views = stats[stats.indexOf(age) - 1];
+      const author = rows.flat().find((p) => p.text && p !== age && p !== views);
+      add(v.contentId, ytText(meta?.title), author?.text ?? '', views?.label ?? views?.text, age && ageOf(age));
       return true;
     }
     const v = o.videoRenderer ?? o.gridVideoRenderer;
@@ -233,9 +251,11 @@ function parseThreads(json, ctx) {
 // ---------------------------------------------------------------- TikTok
 
 function parseTikTok(json, ctx) {
+  // Following also loads posts from strangers, by other addresses.
+  const following = ctx.following && /\/api\/following\//.test(ctx.requestUrl ?? '');
   const items = Array.isArray(json?.itemList) ? json.itemList : [];
   return items.map((v) => {
-    if (!v?.id || !v.author?.uniqueId || v.isAd) return null;
+    if (!v?.id || !v.author?.uniqueId || v.isAd || v.liveRoomInfo) return null;
     const stats = { ...v.stats, ...v.statsV2 };
     return post('tiktok', v.id, {
       url: `https://www.tiktok.com/@${v.author.uniqueId}/video/${v.id}`,
@@ -246,7 +266,7 @@ function parseTikTok(json, ctx) {
       score: num(stats.diggCount),
       replies: num(stats.commentCount),
       shares: num(stats.shareCount),
-      followed: ctx.following,
+      followed: following,
     });
   });
 }
@@ -314,11 +334,16 @@ const PARSERS = {
   reddit: parseReddit,
 };
 
-// ctx: { following: was this the site's own following feed?, now, requestUrl }
-export function parse(site, json, ctx) {
-  const context = { now: Date.now(), following: false, ...ctx };
+// ctx: { following: was this the site's own following feed?, now, requestUrl,
+//        after: how many posts came before these }
+// Adds ctx.undated: posts that were there but had no date it could read.
+export function parse(site, json, ctx = {}) {
+  ctx.undated = 0;
+  ctx.now ??= Date.now();
+  ctx.following ??= false;
+  ctx.after ??= 0;
   const seen = new Set();
-  return PARSERS[site](json, context).filter((p) => {
+  return PARSERS[site](json, ctx).filter((p) => {
     if (!p || !Number.isFinite(p.at) || seen.has(p.id)) return false;
     seen.add(p.id);
     return true;

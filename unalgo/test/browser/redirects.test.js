@@ -62,6 +62,15 @@ test('Facebook: a refused redirect doesn’t loop', async () => {
   assert.equal(await tab.locator('h1').isVisible(), true);
 });
 
+test('Instagram: a slow refusal doesn’t loop either', async () => {
+  u.flags.slowBounce = true;
+  const p = await u.context.newPage();
+  await p.goto('https://www.instagram.com/').catch(() => {});
+  await until(async () => /went back to its own feed/.test((await (await u.bar(p).catch(() => null))?.text().catch(() => '')) ?? ''), 'notice', 20000);
+  await p.close();
+  u.flags.slowBounce = false;
+});
+
 test('Reddit: bar marks the current sort and changes it', async () => {
   await tab.goto('https://old.reddit.com/top/?sort=top&t=day');
   assert.equal(await (await bar()).current(), '24h');

@@ -50,6 +50,7 @@ globalThis.UNALGO = (() => {
       name: 'Reddit',
       hosts: ['www.reddit.com', 'old.reddit.com'],
       unit: 'points',
+      refused: 'Old Reddit turned you away. Sign in to Reddit to use its sorting.',
       startDefault: 'top-day',
       isHome: (u) => /^\/(best\/?)?$/.test(u.pathname),
       isListing: (u) =>
@@ -90,6 +91,7 @@ globalThis.UNALGO = (() => {
       newest: () => 'https://www.youtube.com/feed/subscriptions',
       isNewest: (u) => u.pathname === '/feed/subscriptions',
       collect: () => [{ url: 'https://www.youtube.com/feed/subscriptions', floor: 0 }],
+      every: 'Every video, not Shorts or live,',
     },
     {
       id: 'instagram',
@@ -133,8 +135,8 @@ globalThis.UNALGO = (() => {
       isHome: (u) => u.pathname === '/',
       newest: () => 'https://bsky.app/',
       isNewest: () => false,
-      collect: () => [{ url: 'https://bsky.app/', floor: 0 }],
-      note: 'Bluesky’s Following tab is already newest first. Have it selected before you collect.',
+      collect: () => [{ url: 'https://bsky.app/?feed=following', floor: 0 }],
+      note: 'Bluesky’s Following tab is already newest first.',
     },
     {
       id: 'facebook',

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         UnAlgo for Reddit
 // @namespace    https://github.com/chris-wray/Artificial-Intelligence
-// @version      0.1.0
+// @version      0.1.1
 // @description  Reddit on your phone, sorted by you: Top of the hour, day, week, month, year or all time, or newest first.
 // @match        https://www.reddit.com/*
 // @match        https://old.reddit.com/*
@@ -212,11 +212,13 @@ html.unalgo {
   const here = () => new URL(location.href);
 
   // Set on leaving for old Reddit, cleared on arriving. Still there back on
-  // the main site means old Reddit turned us away.
+  // the main site means old Reddit turned this tab away. The number tells
+  // this tab's trip from another tab's.
   const LEAVING = 'unalgo_leaving';
-  const setLeaving = (seconds) => {
-    document.cookie = `${LEAVING}=1; domain=.reddit.com; path=/; max-age=${seconds}; secure; samesite=lax`;
+  const setLeaving = (trip, seconds) => {
+    document.cookie = `${LEAVING}=${trip}; domain=.reddit.com; path=/; max-age=${seconds}; secure; samesite=lax`;
   };
+  const leaving = () => new RegExp(`${LEAVING}=(\\d+)`).exec(document.cookie)?.[1];
 
   if (location.hostname === 'www.reddit.com') return onNewReddit();
   onOldReddit();
@@ -228,12 +230,14 @@ html.unalgo {
     const check = () => {
       const list = readList(here());
       if (!list || list.place) return;
-      if (document.cookie.includes(LEAVING)) {
-        setLeaving(0);
+      if (leaving() && leaving() === sessionStorage.getItem(LEAVING)) {
+        setLeaving(0, 0);
         return askToSignIn();
       }
       if (list.sort && list.sort !== 'best') return;
-      setLeaving(30);
+      const trip = String(Math.floor(Math.random() * 1e9) + 1);
+      sessionStorage.setItem(LEAVING, trip);
+      setLeaving(trip, 30);
       location.replace(`${OLD}/`);
     };
 
@@ -257,7 +261,7 @@ html.unalgo {
       link.href = `https://www.reddit.com/login/?dest=${encodeURIComponent(`${OLD}/`)}`;
       link.textContent = 'Sign in';
       link.style.cssText = 'color:#8fbcff;font-weight:600';
-      note.append('UnAlgo needs you signed in, because old Reddit is for members only. ', link);
+      note.append('Old Reddit turned you away. It’s only for signed-in members, and Reddit is limiting it to people who’ve used it in the past six months. ', link);
       document.body.append(note);
     };
     if (document.body) show();
@@ -267,7 +271,7 @@ html.unalgo {
   // ---------------------------------------------------------------- old.reddit.com
 
   function onOldReddit() {
-    setLeaving(0);
+    setLeaving(0, 0);
     const SAVED = 'unalgo-sort';
     const list = readList(here());
 

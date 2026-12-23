@@ -33,7 +33,8 @@ export const xSearchResponse = (entries) => ({
   } } } },
 });
 
-export const ytVideo = ({ id, title, channel, views, ago }) => ({
+// label: the full wording, which YouTube gives screen readers when the visible text is short.
+export const ytVideo = ({ id, title, channel, views, ago, label }) => ({
   richItemRenderer: { content: { lockupViewModel: {
     contentId: id,
     contentType: 'LOCKUP_CONTENT_TYPE_VIDEO',
@@ -41,7 +42,7 @@ export const ytVideo = ({ id, title, channel, views, ago }) => ({
       title: { content: title },
       metadata: { contentMetadataViewModel: { metadataRows: [
         { metadataParts: [{ text: { content: channel } }] },
-        { metadataParts: [{ text: { content: views } }, { text: { content: ago } }] },
+        { metadataParts: [{ text: { content: views } }, { text: { content: ago }, ...(label && { accessibilityLabel: label }) }] },
       ] } },
     } },
   } } },

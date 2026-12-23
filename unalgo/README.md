@@ -2,8 +2,10 @@
 
 A browser extension that takes the algorithm out of your social feeds.
 
-- **Newest first.** Open a site's home page and you land on its chronological feed instead of the ranked one.
-- **Top of the hour, day, week, month, year or all time.** One list across your sites, sorted by votes, the way old Reddit did it. Also New, Rising and Most discussed.
+- **Newest first.** Can open a site's home page on its newest-first or following feed instead of the ranked one.
+- **Top of the hour, day, week, month, year or all time.** Straight from Reddit for Reddit. For other sites, a list of what the accounts you follow posted, ranked by likes or views. Also New, Rising and Most discussed.
+
+**Not yet confirmed on the live sites.** Reddit is the most likely to work, then YouTube. X is rolling out a rebuilt website that UnAlgo can't read yet.
 
 ## Reddit on your phone
 
@@ -26,7 +28,7 @@ https://raw.githubusercontent.com/chris-wray/Artificial-Intelligence/claude/dazz
 2. Open the install link in Firefox and tap Install.
 3. Go to reddit.com and sign in, then menu → Add to Home screen.
 
-Reddit only shows old Reddit to signed-in members, and has said it plans changes to it. If old Reddit goes, so does this.
+Reddit only shows old Reddit to signed-in members. On 30 September 2026 it said access will soon be limited to moderators and people who have used old Reddit in the past six months, so sign in and open it now and then to keep yours. If old Reddit goes, so does this.
 
 ## Install on a computer
 
@@ -58,7 +60,7 @@ Change where each home page opens in the sidebar of the UnAlgo page. For LinkedI
 
 Only Reddit will tell you its top posts of the week. For everything else, UnAlgo keeps a copy of each post your browser loads and ranks them itself. So a list is only as complete as what has been loaded, and the sidebar says how far back each site goes.
 
-**Collect** fills the gaps: it opens the site and scrolls back to the start of the time range. Keep that tab in front while it runs. For a week or longer on X it asks for posts above a like count first, and lowers it if it finds few. It pauses between scrolls and stops if the site says there have been too many requests. Sites generally don't like automated scrolling and some forbid it in their terms, so it only ever runs when you press the button.
+**Collect** fills the gaps: it opens the site and scrolls back to the start of the time range. It pauses if you leave that tab, and says how far back it got if it couldn't reach the start. Shorts, live and upcoming YouTube videos aren't included. For a week or longer on X it asks for posts above a like count first, and lowers it if it finds few. It pauses between scrolls and stops if the site says there have been too many requests. Sites generally don't like automated scrolling and some forbid it in their terms, so it only ever runs when you press the button.
 
 ## How posts are ordered
 
@@ -73,13 +75,14 @@ When several sites share a list, each post is placed by how it did against other
 
 ## Privacy
 
-Posts stay in this browser. There is no server, account or tracking. The only requests UnAlgo makes itself are to Reddit for its top lists, and to Instagram and Threads for thumbnails.
+Posts stay in this browser. There is no server, account or tracking. The only requests UnAlgo makes itself are to Reddit for its top lists, and for the thumbnails in your lists.
 
 ## Known limits
 
 - **It hasn't been run against the live sites yet.** Tests use local stand-ins built from the response formats that yt-dlp, gallery-dl and youtubei.js read, and for the phone script from Reddit's published source code, which is from 2017. Addresses for Threads, Facebook and TikTok are the least certain.
-- YouTube dates and counts are read from English text ("3 days ago"), so YouTube must be set to English.
-- Reddit needs you signed in. It has said it plans changes to old Reddit and to its public data, which could end this.
+- YouTube dates and counts are read from English text ("3 days ago" or "3d ago"), so YouTube must be set to English.
+- Reddit needs you signed in, and is limiting who can use old Reddit (see above).
+- X allows about 50 searches in 15 minutes, so collecting from many accounts stops early, and trying again starts from the newest post.
 - When a site changes, `extension/sites.js` holds the addresses and `extension/lib/parse.js` the response formats.
 
 ## Develop

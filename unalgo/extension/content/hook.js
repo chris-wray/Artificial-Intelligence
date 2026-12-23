@@ -1,5 +1,6 @@
 // Runs inside the page itself. Copies the timeline responses the site has
-// already asked for and hands them to page.js. It never makes a request.
+// already asked for and hands them to page.js, and says when one is on its
+// way. It never makes a request.
 (() => {
   const TIMELINES = {
     'x.com': /\/graphql\/[^/]+\/(HomeTimeline|HomeLatestTimeline|SearchTimeline|ListLatestTweetsTimeline|UserTweets)\b/,
@@ -12,18 +13,23 @@
   const wanted = TIMELINES[location.hostname];
   if (!wanted) return;
 
-  const send = (url, status, text) =>
-    window.postMessage({ unalgo: 'response', url, status, text }, location.origin);
+  const asked = () => window.postMessage({ unalgo: 'request' }, location.origin);
+  // Status 0 means it failed or couldn't be read.
+  // page: where you were when the site asked, not when the answer came.
+  const send = (page, url, status, text) =>
+    window.postMessage({ unalgo: 'response', page, url, status, text }, location.origin);
 
   const nativeFetch = window.fetch;
   window.fetch = function (...args) {
     const pending = nativeFetch.apply(this, args);
-    pending
-      .then((res) => {
-        if (!wanted.test(res.url)) return;
-        return res.clone().text().then((text) => send(res.url, res.status, text));
-      })
-      .catch(() => {});
+    const url = String(args[0]?.url ?? args[0]);
+    if (wanted.test(url)) {
+      const page = location.href;
+      asked();
+      pending
+        .then((res) => res.clone().text().then((text) => send(page, url, res.status, text)))
+        .catch(() => send(page, url, 0, ''));
+    }
     return pending;
   };
 
@@ -31,16 +37,16 @@
   XMLHttpRequest.prototype.open = function (method, url, ...rest) {
     const full = new URL(url, location.href).href;
     if (wanted.test(full)) {
-      this.addEventListener('load', () => {
-        try {
-          const type = this.responseType;
-          const text =
-            type === '' || type === 'text' ? this.responseText
-            : type === 'json' ? JSON.stringify(this.response)
-            : null;
-          if (text) send(full, this.status, text);
-        } catch {}
-      });
+      const page = location.href;
+      this.addEventListener('loadstart', asked, { once: true });
+      this.addEventListener('loadend', () => {
+        const type = this.responseType;
+        const text =
+          type === '' || type === 'text' ? this.responseText
+          : type === 'json' ? JSON.stringify(this.response)
+          : null;
+        send(page, full, text ? this.status : 0, text ?? '');
+      }, { once: true });
     }
     return nativeOpen.call(this, method, url, ...rest);
   };

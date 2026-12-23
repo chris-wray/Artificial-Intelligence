@@ -13,10 +13,15 @@ export async function fetchReddit({ sort, window: win, scope }) {
   const path = scope === 'everything' ? `/r/all/${listing}.json` : `/${listing}.json`;
   const query = new URLSearchParams({ limit: 100, raw_json: 1 });
   if (listing === 'top') query.set('t', win);
-  const url = `https://old.reddit.com${path}?${query}`;
+  const url = `${path}?${query}`;
 
   if (Date.now() - fetched.get(url) < FRESH_FOR) return [];
-  const res = await fetch(url, { credentials: 'include' });
+  // Reddit is closing old Reddit to some accounts, so try the main site next.
+  let res;
+  for (const host of ['old.reddit.com', 'www.reddit.com']) {
+    res = await fetch(`https://${host}${url}`, { credentials: 'include' });
+    if (res.ok) break;
+  }
   if (!res.ok) throw new Error(`Reddit answered ${res.status}`);
   const posts = parse('reddit', await res.json(), { following: scope !== 'everything' });
   fetched.set(url, Date.now());

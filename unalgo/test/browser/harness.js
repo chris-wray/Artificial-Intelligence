@@ -53,7 +53,35 @@ const xSearchPage = page(`<h1>Search</h1><div id="feed"></div><a id="home" href=
   home.onclick = (e) => { e.preventDefault(); history.pushState(null, '', '/home'); };
 </script>`);
 
-const PIXEL = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=', 'base64');
+// 12 pages of 20 subscriptions videos, 30 hours apart per page: 15 days of
+// feed, worded the short way YouTube has used since 2026.
+const shortAgo = (hours) => {
+  const days = Math.floor(hours / 24);
+  if (hours < 24) return [`${hours}h ago`, `${hours} hours ago`];
+  return days < 7 ? [`${days}d ago`, `${days} days ago`] : [`${Math.floor(days / 7)}w ago`, `${Math.floor(days / 7)} weeks ago`];
+};
+const ytPage = (n, { undated } = {}) => (n > 11 ? [] : Array.from({ length: 20 }, (_, i) => {
+  const [ago, label] = shortAgo(1 + n * 30 + i);
+  return f.ytVideo({
+    id: `v${n}x${i}`.padEnd(11, '_'), title: `Video ${n}-${i}`, channel: `Channel ${i}`, views: `${(n * 7 + i * 13) % 90 + 1}K`,
+    ...(undated ? { ago: ago.replace(/(.*) ago/, 'vor $1') } : { ago, label }),
+  });
+}));
+const ytScrolling = (flags) => page(`<h1>Latest</h1><a id="logo" href="/" onclick="history.pushState(null, '', '/'); return false">YouTube</a><div id="feed"></div><div id="more" style="height:40px"></div>
+  <script>ytcfg = {"LOGGED_IN": ${!flags.signedOut}};</script>
+  <script>var ytInitialData = ${JSON.stringify(f.ytBrowse(flags.signedOut ? [] : ytPage(0, flags)))};</script>
+  <script>
+    let n = 1, busy = false;
+    const add = (count) => { for (let i = 0; i < count; i++) { const d = document.createElement('p'); d.style.height = '90px'; d.textContent = 'video'; feed.append(d); } };
+    add(${flags.signedOut ? 0 : 20});
+    new IntersectionObserver(async ([e]) => {
+      if (!e.isIntersecting || busy || ${Boolean(flags.signedOut)}) return;
+      busy = true;
+      const r = await fetch(new Request('/youtubei/v1/browse?prettyPrint=false&page=' + n++, { method: 'POST', body: '{}' }));
+      if (r.ok) add((await r.json()).onResponseReceivedActions[0].appendContinuationItemsAction.continuationItems.length);
+      busy = false;
+    }, { rootMargin: '200px' }).observe(more);
+  </script>`);
 
 // flags: switches a test can flip while it runs.
 const makeRoutes = (flags) => ({
@@ -73,6 +101,12 @@ const makeRoutes = (flags) => ({
   },
   'www.youtube.com': (url) => {
     if (url.pathname === '/') return { html: page('<h1>Recommended</h1>') };
+    if (url.pathname.endsWith('/browse')) {
+      if (flags.youtube.broken) return { status: 500, json: {} };
+      const continuationItems = ytPage(Number(url.searchParams.get('page')), flags.youtube);
+      return { json: { onResponseReceivedActions: [{ appendContinuationItemsAction: { continuationItems } }] }, wait: flags.youtube.slow };
+    }
+    if (url.pathname === '/feed/subscriptions' && flags.youtube) return { html: ytScrolling(flags.youtube) };
     if (url.pathname === '/feed/subscriptions') {
       return { html: page(`<ytd-rich-section-renderer><span id="title">Most relevant</span></ytd-rich-section-renderer>
         <ytd-rich-section-renderer><span id="title">Shorts</span></ytd-rich-section-renderer><h1>Latest</h1>
@@ -80,6 +114,10 @@ const makeRoutes = (flags) => ({
     }
   },
   'www.instagram.com': (url) => {
+    // Keeps rewriting its address back to home, long after it has opened.
+    if (flags.slowBounce && url.searchParams.has('variant')) {
+      return { html: page(`<h1>following</h1><script>setTimeout(() => location.replace('/'), 5500)</script>`) };
+    }
     if (url.pathname === '/graphql/query') return { json: f.igTimeline(SAMPLE.instagram) };
     if (url.pathname === '/') {
       return { html: page(`<h1>${url.searchParams.get('variant') ?? 'ranked'}</h1><script>
@@ -125,10 +163,11 @@ export async function until(check, what, ms = 15000) {
 
 // Answers for every host in routes over HTTPS, noting each address in requests.
 export async function serve(routes, requests) {
-  const server = https.createServer({ key: readFileSync(`${work}/key.pem`), cert: readFileSync(`${work}/cert.pem`) }, (req, res) => {
+  const server = https.createServer({ key: readFileSync(`${work}/key.pem`), cert: readFileSync(`${work}/cert.pem`) }, async (req, res) => {
     const url = new URL(req.url, `https://${req.headers.host}`);
     requests.push(url.href);
     const a = routes[url.hostname]?.(url, req) ?? { status: 404, html: 'none' };
+    if (a.wait) await new Promise((r) => setTimeout(r, a.wait));
     if (a.redirect) return res.writeHead(302, { location: a.redirect }).end();
     const headers = {
       'content-type': a.json ? 'application/json' : a.image ? 'image/svg+xml' : a.css ? 'text/css' : 'text/html; charset=utf-8',
@@ -155,7 +194,7 @@ export const open = (extension, server, options) => chromium.launchPersistentCon
 
 export async function launch() {
   const requests = [];
-  const flags = { xLimited: false };
+  const flags = { xLimited: false, youtube: null, slowBounce: false };
   const server = await serve(makeRoutes(flags), requests);
   const context = await open(path.join(here, '..', '..', 'extension'), server, {
     viewport: { width: 1280, height: 860 },
@@ -193,8 +232,22 @@ export async function launch() {
     };
   }
 
+  // Playwright tells every tab it's visible, even one behind another, so tell
+  // the extension's side of the page the truth.
+  async function coverTab(p, hidden) {
+    const cdp = await context.newCDPSession(p);
+    const worlds = [];
+    cdp.on('Runtime.executionContextCreated', ({ context: c }) => worlds.push(c));
+    await cdp.send('Runtime.enable');
+    const { id } = worlds.find((c) => c.origin === `chrome-extension://${extId}`);
+    await cdp.send('Runtime.evaluate', {
+      contextId: id,
+      expression: `Object.defineProperty(document, 'hidden', { configurable: true, get: () => ${hidden} })`,
+    });
+  }
+
   return {
-    context, tab, feed, titles, bar, requests, flags, errors,
+    context, tab, feed, titles, bar, requests, flags, errors, coverTab,
     shot: (name, p = tab) => SHOTS && p.screenshot({ path: `${out}/${name}.png` }),
     signInToReddit: () => context.addCookies([{
       name: 'reddit_session', value: '1', domain: '.reddit.com', path: '/', secure: true, httpOnly: true, sameSite: 'Lax',

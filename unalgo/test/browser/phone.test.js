@@ -132,6 +132,15 @@ test('other pages on the main site are left alone', async () => {
   assert.equal(tab.url(), 'https://www.reddit.com/r/DIY/comments/a3/x/');
 });
 
+test('a second tab opened while the first is still loading isn’t told to sign in', async () => {
+  await visit('https://www.reddit.com/r/DIY/comments/a3/x/');
+  await tab.evaluate(() => { document.cookie = 'unalgo_leaving=12345; domain=.reddit.com; path=/; secure'; });
+  const second = await context.newPage();
+  await second.goto('https://www.reddit.com/').catch(() => {});
+  await second.waitForURL(/old\.reddit\.com\/(top|new)/);
+  await second.close();
+});
+
 test('signed out: asks you to sign in instead of bouncing forever', async () => {
   signedIn = false;
   await tab.waitForTimeout(100);
