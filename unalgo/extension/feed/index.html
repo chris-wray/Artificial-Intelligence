@@ -16,6 +16,12 @@
   <nav id="windows" aria-label="Time range"></nav>
   <nav id="scopes" aria-label="Whose posts"></nav>
 </div>
+<form id="topic" role="search" hidden>
+  <label for="about">Most viewed about</label>
+  <input id="about" name="about" type="search" placeholder="anything" autocomplete="off">
+  <button type="submit">Show</button>
+  <a id="any-topic" hidden>All topics</a>
+</form>
 <main>
   <section aria-label="Posts">
     <p id="summary" role="status"></p>

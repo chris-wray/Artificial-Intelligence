@@ -2,6 +2,7 @@ import '../sites.js';
 import { SORTS, rank } from '../lib/rank.js';
 import { deleteEverything, loadPosts, savePosts } from '../lib/store.js';
 import { fetchReddit } from '../lib/reddit.js';
+import { fetchYouTube } from '../lib/youtube.js';
 
 const { SITES, WINDOWS, startModes, windowStart } = globalThis.UNALGO;
 const PAGE = 50;
@@ -24,18 +25,29 @@ function readView() {
     window: pick(q.get('t'), WINDOWS.map((w) => w.id), 'day'),
     site: pick(q.get('site'), SITES.map((s) => s.id), 'all'),
     scope: pick(q.get('from'), ['following', 'everything'], 'following'),
+    topic: (q.get('about') ?? '').trim(),
   };
 }
 
 let view = readView();
-let posts = [];
+let posts = []; // what the list is drawn from
+let saved = []; // what this browser has kept, for the counts beside each site
 let shown = PAGE;
 let settings = { start: {}, collected: {} };
-let redditError = null;
+let siteError = null;
+let asking = false;
+let youtube = null; // the last answer from all of YouTube: { posts, asked, answered }
+const youtubeAsks = new Map(); // under way
+const YOUTUBE_FRESH_FOR = 30 * 60e3;
+
+// Top of all of YouTube is asked for, rather than built from what you've seen.
+const isAllOfYouTube = (v) => v.site === 'youtube' && v.scope === 'everything' && v.sort === 'top';
 
 const linkTo = (change) => {
   const v = { ...view, ...change };
-  return `?${new URLSearchParams({ site: v.site, sort: v.sort, t: v.window, from: v.scope })}`;
+  const q = new URLSearchParams({ site: v.site, sort: v.sort, t: v.window, from: v.scope });
+  if (v.topic && isAllOfYouTube(v)) q.set('about', v.topic);
+  return `?${q}`;
 };
 
 function viewLink(label, change) {
@@ -94,7 +106,7 @@ function reach(site, c) {
 // Says so when a site's list doesn't go back as far as its time range.
 function gap() {
   const c = settings.collected[`${view.site}:${view.window}`];
-  if (!c?.reached || c.outcome === 'reached' || !SORTS[view.sort].windowed) return '';
+  if (view.scope === 'everything' || !c?.reached || c.outcome === 'reached' || !SORTS[view.sort].windowed) return '';
   return ` Only goes back to ${day(c.reached)}, not the whole ${windowLabel(view.window)}.`;
 }
 
@@ -110,6 +122,14 @@ function summary(rows) {
     rising: `from the past 24 hours, most ${mixed ? 'votes' : unit ?? 'votes'} per hour first${mixed ? ', compared within each site' : ''}.`,
     discussed: `most replies first${mixed ? ', compared within each site' : ''}.`,
   }[view.sort];
+  if (isAllOfYouTube(view) && youtube) {
+    const { asked, answered } = youtube;
+    const about = view.topic ? ` about “${view.topic}”` : '';
+    const count = `${rows.length.toLocaleString()} videos${about}, most views first.`;
+    return answered < asked
+      ? `${count} YouTube only answered ${answered} of ${asked} searches, so this list has gaps. Try again in an hour or so. No Shorts.`
+      : `${count} Merged from ${asked} YouTube searches sorted by views, so a big one can occasionally be missing. No Shorts.`;
+  }
   return `${count}, ${how}${gap()}`;
 }
 
@@ -120,10 +140,12 @@ function drawControls() {
   $('windows').replaceChildren(
     ...(SORTS[view.sort].windowed ? WINDOWS.map((w) => viewLink(w.label, { window: w.id })) : []),
   );
-  $('scopes').replaceChildren(
-    viewLink('Accounts I follow', { scope: 'following' }),
-    viewLink('Everything seen', { scope: 'everything' }),
-  );
+  const [mine, everyone] = (view.site !== 'all' && siteById(view.site).scopes) || ['Accounts I follow', 'Everything seen'];
+  $('scopes').replaceChildren(viewLink(mine, { scope: 'following' }), viewLink(everyone, { scope: 'everything' }));
+  $('topic').hidden = !isAllOfYouTube(view);
+  $('about').value = view.topic;
+  $('any-topic').hidden = !view.topic;
+  $('any-topic').href = linkTo({ topic: '' });
 }
 
 // Instagram and Threads won't let other pages embed their images, but the
@@ -170,19 +192,20 @@ function drawPosts() {
   const rows = rank(posts, { ...view, now: Date.now() });
   $('posts').replaceChildren(...rows.slice(0, shown).map(drawPost));
   $('more').hidden = rows.length <= shown;
-  $('summary').textContent = rows.length
-    ? summary(rows)
+  $('summary').textContent = asking ? `Asking YouTube for its most viewed videos… ${rows.length ? `${rows.length} so far.` : ''}`
+    : rows.length ? summary(rows)
+    : isAllOfYouTube(view) ? (siteError ? '' : 'YouTube found nothing for this. Try a longer time range.')
     : posts.length
       ? `Nothing saved matches this view. Try a longer time range${view.scope === 'following' ? ', or Everything seen' : ''}, or collect from one of your sites.`
       : 'Nothing here yet. Open one of your sites and scroll, or press Collect.';
-  $('warning').hidden = !redditError;
-  $('warning').textContent = redditError ?? '';
+  $('warning').hidden = !siteError;
+  $('warning').textContent = siteError ?? '';
 }
 
 function drawSites() {
   const collectable = SORTS[view.sort].windowed ? view.window : 'day';
   $('sites').replaceChildren(...SITES.map((site) => {
-    const count = posts.filter((p) => p.site === site.id).length;
+    const count = saved.filter((p) => p.site === site.id).length;
     const only = view.site === site.id;
     const name = site.unreadable
       ? el('div', { className: 'site' }, site.name)
@@ -220,28 +243,76 @@ async function saveStart(site, mode) {
 // ------------------------------------------------------------ Loading
 
 async function askReddit() {
-  redditError = null;
   if (view.site !== 'all' && view.site !== 'reddit') return;
   try {
     await savePosts(await fetchReddit(view));
   } catch {
-    redditError = 'Reddit didn’t answer, so its posts may be missing or old. Sign in at old.reddit.com, then reload this page.';
+    siteError = 'Reddit didn’t answer, so its posts may be missing or old. Sign in at old.reddit.com, then reload this page.';
   }
+}
+
+// Answers are kept for half an hour, so going back and forth or reloading
+// doesn't ask YouTube the same thing again.
+async function askYouTube({ window: win, topic }, onProgress) {
+  const key = `youtube:${win}:${topic}`;
+  const known = (await chrome.storage.session.get(key))[key];
+  if (known && Date.now() - known.at < YOUTUBE_FRESH_FOR) return known;
+  if (!youtubeAsks.has(key)) {
+    const ask = fetchYouTube({ window: win, topic }, onProgress)
+      .then(async (answer) => {
+        await chrome.storage.session.set({ [key]: { ...answer, at: Date.now() } });
+        return answer;
+      })
+      .finally(() => youtubeAsks.delete(key));
+    youtubeAsks.set(key, ask);
+  }
+  return youtubeAsks.get(key);
+}
+
+async function loadAllOfYouTube(current) {
+  posts = [];
+  youtube = null;
+  asking = true;
+  drawPosts();
+  loadPosts(windowStart(view.window)).then((found) => {
+    if (current !== view) return;
+    saved = found;
+    drawSites();
+  });
+  let answer;
+  try {
+    answer = await askYouTube(current, (soFar) => {
+      if (current !== view) return;
+      posts = soFar;
+      drawPosts();
+    });
+  } catch {
+    if (current === view) siteError = 'YouTube turned the searches down, which it does when it gets a lot at once from one place. Try again in an hour or so.';
+  }
+  if (current !== view) return; // moved on while this was loading
+  asking = false;
+  youtube = answer ?? null;
+  posts = answer?.posts ?? [];
+  drawPosts();
 }
 
 async function load() {
   const current = view;
   const { start = {}, collected = {} } = await chrome.storage.local.get(['start', 'collected']);
+  if (current !== view) return;
   settings = { start, collected };
+  siteError = null;
+  asking = false;
   const refresh = async () => {
     const { windowed, within } = SORTS[view.sort];
     const found = await loadPosts(windowed ? windowStart(view.window) : within ? windowStart(within) : 0);
     if (current !== view) return; // moved on while this was loading
-    posts = found;
+    posts = saved = found;
     drawPosts();
     drawSites();
   };
   drawControls();
+  if (isAllOfYouTube(view)) return loadAllOfYouTube(current);
   await refresh();
   await askReddit();
   await refresh();
@@ -250,7 +321,7 @@ async function load() {
 function show() {
   view = readView();
   shown = PAGE;
-  document.title = view.site === 'all' ? 'UnAlgo' : `${siteById(view.site).name} on UnAlgo`;
+  document.title = view.topic && isAllOfYouTube(view) ? `Top: ${view.topic}` : view.site === 'all' ? 'UnAlgo' : `${siteById(view.site).name} on UnAlgo`;
   scrollTo(0, 0);
   load();
 }
@@ -266,6 +337,11 @@ addEventListener('popstate', show);
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) load();
 });
+$('topic').onsubmit = (e) => {
+  e.preventDefault();
+  history.pushState(null, '', linkTo({ topic: $('about').value.trim() }));
+  show();
+};
 $('more').onclick = () => {
   shown += PAGE;
   drawPosts();

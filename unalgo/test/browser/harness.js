@@ -101,6 +101,12 @@ const makeRoutes = (flags) => ({
   },
   'www.youtube.com': (url) => {
     if (url.pathname === '/') return { html: page('<h1>Recommended</h1>') };
+    if (url.pathname === '/results') {
+      if (flags.searchRefused) return { status: 429, html: 'Sorry...' };
+      const q = url.searchParams.get('search_query');
+      const mine = SAMPLE.youtubeSearch.filter((v) => q.startsWith(v.about) || (v.about === '*' && v.from.includes(q)));
+      return { html: page(`<script nonce="x">var ytInitialData = ${JSON.stringify(f.ytBrowse(mine.map(f.ytVideo)))};</script><script>var other = {};</script>`) };
+    }
     if (url.pathname.endsWith('/browse')) {
       if (flags.youtube.broken) return { status: 500, json: {} };
       const continuationItems = ytPage(Number(url.searchParams.get('page')), flags.youtube);
@@ -194,7 +200,7 @@ export const open = (extension, server, options) => chromium.launchPersistentCon
 
 export async function launch() {
   const requests = [];
-  const flags = { xLimited: false, youtube: null, slowBounce: false };
+  const flags = { xLimited: false, youtube: null, slowBounce: false, searchRefused: false };
   const server = await serve(makeRoutes(flags), requests);
   const context = await open(path.join(here, '..', '..', 'extension'), server, {
     viewport: { width: 1280, height: 860 },

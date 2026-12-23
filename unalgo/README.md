@@ -3,7 +3,7 @@
 A browser extension that takes the algorithm out of your social feeds.
 
 - **Newest first.** Can open a site's home page on its newest-first or following feed instead of the ranked one.
-- **Top of the hour, day, week, month, year or all time.** Straight from Reddit for Reddit. For other sites, a list of what the accounts you follow posted, ranked by likes or views. Also New, Rising and Most discussed.
+- **Top of the hour, day, week, month, year or all time.** Straight from Reddit for Reddit, and from all of YouTube for YouTube, or the most viewed videos about any topic. For other sites, a list of what the accounts you follow posted, ranked by likes or views. Also New, Rising and Most discussed.
 
 **Mostly not yet confirmed on the live sites.** YouTube collecting was checked on a public channel page on 23 December 2026, signed out, so not on a real Subscriptions feed. Reddit and the rest haven't been. X is rolling out a rebuilt website that UnAlgo can't read yet.
 
@@ -47,7 +47,7 @@ Firefox 140 or later: `about:debugging` → This Firefox → Load Temporary Add-
 |---|---|---|
 | Reddit | Top, past 24 hours, on old Reddit | Straight from Reddit: your subs, or r/all |
 | X | People you follow, newest first (a search, because the Following tab is now ranked) | Collected |
-| YouTube | Subscriptions, without the "Most relevant" shelf | Collected, by views |
+| YouTube | Subscriptions, without the "Most relevant" shelf | All of YouTube or any topic, by views. Your subscriptions: collected |
 | Instagram | Following, newest first | Collected |
 | Threads | Following | Collected |
 | TikTok | Following (TikTok still picks the order) | Collected as you scroll |
@@ -58,7 +58,9 @@ Change where each home page opens in the sidebar of the UnAlgo page. For LinkedI
 
 ## Where Top lists come from
 
-Only Reddit will tell you its top posts of the week. For everything else, UnAlgo keeps a copy of each post your browser loads and ranks them itself. So a list is only as complete as what has been loaded, and the sidebar says how far back each site goes.
+Reddit will tell you its top posts of the week. YouTube nearly will: its search can sort by views within a time range, but only for a search. So for **All of YouTube**, UnAlgo makes 17 broad searches (32 for the past day), signed out, and merges them by view count. Tested on 23 December 2026 against 20 to 30 other searches, that list had 23 of the 25 most viewed videos found for the past week, 24 of 25 for the month and all 25 for the day. The searches are in [`extension/lib/youtube.js`](extension/lib/youtube.js). It leaves out Shorts. YouTube turns searches down if too many come at once, and its terms restrict automated use, so UnAlgo asks slowly, stops when refused, and only asks when you open that list.
+
+Instagram offers nothing like that to the public. Its official tools rank posts only within a hashtag or for one named professional account, and need a business or creator account. For everything else, UnAlgo keeps a copy of each post your browser loads and ranks them itself. So a list is only as complete as what has been loaded, and the sidebar says how far back each site goes.
 
 **Collect** fills the gaps: it opens the site and scrolls back to the start of the time range. It pauses if you leave that tab, and says how far back it got if it couldn't reach the start. Shorts, live and upcoming YouTube videos aren't included. For a week or longer on X it asks for posts above a like count first, and lowers it if it finds few. It pauses between scrolls and stops if the site says there have been too many requests. Sites generally don't like automated scrolling and some forbid it in their terms, so it only ever runs when you press the button.
 
@@ -75,7 +77,7 @@ When several sites share a list, each post is placed by how it did against other
 
 ## Privacy
 
-Posts stay in this browser. There is no server, account or tracking. The only requests UnAlgo makes itself are to Reddit for its top lists, and for the thumbnails in your lists.
+Posts stay in this browser. There is no server, account or tracking. The only requests UnAlgo makes itself are to Reddit and YouTube for their top lists, and for the thumbnails in your lists.
 
 ## Known limits
 

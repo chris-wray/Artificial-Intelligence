@@ -50,6 +50,7 @@ globalThis.UNALGO = (() => {
       name: 'Reddit',
       hosts: ['www.reddit.com', 'old.reddit.com'],
       unit: 'points',
+      scopes: ['My subreddits', 'All of Reddit'],
       refused: 'Old Reddit turned you away. Sign in to Reddit to use its sorting.',
       startDefault: 'top-day',
       isHome: (u) => /^\/(best\/?)?$/.test(u.pathname),
@@ -91,6 +92,7 @@ globalThis.UNALGO = (() => {
       newest: () => 'https://www.youtube.com/feed/subscriptions',
       isNewest: (u) => u.pathname === '/feed/subscriptions',
       collect: () => [{ url: 'https://www.youtube.com/feed/subscriptions', floor: 0 }],
+      scopes: ['My subscriptions', 'All of YouTube'],
       every: 'Every video, not Shorts or live,',
     },
     {

@@ -1,6 +1,6 @@
 {
   "name": "unalgo",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Newest-first feeds and honest Top sorting for the social sites you already use.",
   "type": "module",

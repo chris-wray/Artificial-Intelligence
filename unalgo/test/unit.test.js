@@ -4,6 +4,7 @@ import '../extension/sites.js';
 import { parse, parseAgo, parseCount, parseJson } from '../extension/lib/parse.js';
 import { rank } from '../extension/lib/rank.js';
 import { merge, toPrune } from '../extension/lib/store.js';
+import { searchFilter, searchesFor } from '../extension/lib/youtube.js';
 import * as f from './fixtures.js';
 
 const { SITES, siteFor, startUrl } = globalThis.UNALGO;
@@ -223,4 +224,14 @@ test('collecting from X asks for popular posts first over long windows', () => {
   const steps = site('x').collect('month', now).map((s) => [s.floor, new URL(s.url).searchParams.get('q')]);
   assert.deepEqual(steps[0], [500, 'filter:follows -filter:replies since:2026-11-22 min_faves:500']);
   assert.deepEqual(steps.at(-1), [0, 'filter:follows -filter:replies since:2026-11-22']);
+});
+
+test('YouTube search filters match the ones YouTube makes itself', () => {
+  assert.equal(searchFilter('day'), 'CAMSBAgCEAE=');
+  assert.equal(searchFilter('week'), 'CAMSBAgDEAE=');
+  assert.equal(searchFilter('month'), 'CAMSBAgEEAE=');
+  assert.equal(searchFilter('year'), 'CAMSBAgFEAE=');
+  assert.equal(searchFilter('all'), 'CAMSAhAB');
+  assert.equal(new Set(searchesFor('day')).size, 32);
+  assert.deepEqual(searchesFor('week', 'owls')[0], 'owls');
 });

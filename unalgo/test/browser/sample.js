@@ -31,6 +31,15 @@ export const SAMPLE = {
     yt('a4', 'Baking bread at 3,800 metres', 'Thin Air Kitchen', '88K views', '20 hours ago'),
     yt('a5', 'The map error that moved a border', 'Edge Cases', '640K views', '3 days ago'),
   ],
+  // from: the broad searches that turn it up. about: the topic it belongs to.
+  youtubeSearch: [
+    { about: '*', from: ['video', 'game'], id: 'top1_______', title: 'I rebuilt a city out of cardboard', channel: 'Big Budget', views: '68M', ago: '4d ago' },
+    { about: '*', from: ['official trailer'], id: 'top2_______', title: 'The Long Tide, official trailer', channel: 'Harbour Films', views: '16M', ago: '2d ago' },
+    { about: '*', from: ['song', 'video'], id: 'top3_______', title: 'Paper Boats, music video', channel: 'Lena Prints', views: '31.3M', ago: '6d ago' },
+    { about: '*', from: ['song'], id: 'oldhit_____', title: 'Nursery song from years ago', channel: 'Tiny Tunes', views: '184M', ago: '2y ago' },
+    { about: 'woodworking', from: [], id: 'wood1______', title: 'Three legs are better than four', channel: 'Dovetail Dan', views: '1.8M', ago: '3d ago' },
+    { about: 'woodworking', from: [], id: 'wood2______', title: 'Steam-bending a whole canoe', channel: 'Slow Grain', views: '940K', ago: '5d ago' },
+  ],
   instagram: [
     { media: ig('IGA', 6, 'ferngully.pots', 'Kiln opened. Two survivors out of eleven, and I love them both.', 2210, 96) },
     { media: ig('IGB', 28, 'northlight.film', 'Fog came in as we were packing up, so we unpacked.', 18400, 240) },

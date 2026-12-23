@@ -34,6 +34,45 @@ test('images that block embedding still show', async () => {
   await until(() => tab.locator('.thumb img').first().evaluate((i) => i.complete && i.naturalWidth > 0 && i.src.startsWith('blob:')).catch(() => false), 'image');
 });
 
+test('Top of all YouTube merges its searches, and drops what’s too old', async () => {
+  u.requests.length = 0;
+  await tab.goto(u.feed('?site=youtube&sort=top&t=week'));
+  await tab.getByRole('link', { name: 'All of YouTube' }).click();
+  await summary(/^3 videos, most views first\. Merged from 17 YouTube searches/);
+  assert.deepEqual(await u.titles(), ['I rebuilt a city out of cardboard', 'Paper Boats, music video', 'The Long Tide, official trailer']);
+  const searches = u.requests.filter((r) => r.includes('youtube.com/results'));
+  assert.equal(searches.length, 17);
+  assert.ok(searches.every((r) => new URL(r).searchParams.get('sp') === 'CAMSBAgDEAE='));
+  await u.shot('youtube-all');
+  await tab.reload();
+  await summary(/^3 videos, most views first/);
+  assert.equal(u.requests.filter((r) => r.includes('youtube.com/results')).length, 17, 'a reload doesn’t ask again');
+});
+
+test('Top of YouTube about a topic, and back', async () => {
+  await tab.fill('#about', 'woodworking');
+  await tab.keyboard.press('Enter');
+  await summary(/^2 videos about “woodworking”, most views first/);
+  assert.deepEqual(await u.titles(), ['Three legs are better than four', 'Steam-bending a whole canoe']);
+  await u.shot('youtube-topic');
+  await tab.click('#windows >> text=past month');
+  await until(() => u.requests.some((r) => /woodworking/.test(r) && r.includes('CAMSBAgEEAE')), 'the same topic for a month');
+  await tab.click('text=All topics');
+  await summary(/^\d videos, most views first/);
+});
+
+test('says so when YouTube refuses to search', async () => {
+  u.flags.searchRefused = true;
+  u.requests.length = 0;
+  await tab.goto(u.feed('?site=youtube&sort=top&t=day&from=everything'));
+  await until(async () => /YouTube turned the searches down/.test(await tab.locator('#warning').textContent()), 'warning');
+  assert.ok(u.requests.filter((r) => r.includes('youtube.com/results')).length <= 3, 'stops asking at once');
+  assert.equal(await tab.locator('#summary').textContent(), '');
+  u.flags.searchRefused = false;
+  await tab.click('#scopes >> text=My subscriptions');
+  await tab.locator('#warning').waitFor({ state: 'hidden' });
+});
+
 test('Top is in order of votes, for each time range', async () => {
   for (const [t, span] of [['day', DAY], ['week', 7 * DAY], ['all', Infinity]]) {
     await tab.goto(u.feed(`?site=reddit&sort=top&t=${t}`));
