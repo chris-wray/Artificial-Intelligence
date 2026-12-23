@@ -10,13 +10,13 @@ import https from 'node:https';
 import * as f from '../fixtures.js';
 import { SAMPLE } from './sample.js';
 
-const { chromium } = createRequire(import.meta.url)('playwright');
+const { chromium, devices } = createRequire(import.meta.url)('playwright');
 const here = import.meta.dirname;
 const out = path.join(here, '..', 'out');
 export const SHOTS = Boolean(process.env.SHOTS);
 if (SHOTS) mkdirSync(out, { recursive: true });
 
-export { SAMPLE };
+export { SAMPLE, devices, out };
 
 export const HOUR = 3600e3;
 export const DAY = 24 * HOUR;
@@ -24,11 +24,11 @@ export const now = Date.now();
 
 // ---------------------------------------------------------------- Stand-in sites
 
-const work = mkdtempSync(path.join(tmpdir(), 'unalgo-'));
+export const work = mkdtempSync(path.join(tmpdir(), 'unalgo-'));
 execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=localhost',
   '-keyout', `${work}/key.pem`, '-out', `${work}/cert.pem`], { stdio: 'ignore' });
 
-const page = (body) => `<!doctype html><meta charset="utf-8"><body style="font:16px sans-serif;margin:0;background:#f6f7f9">${body}</body>`;
+export const page = (body) => `<!doctype html><meta charset="utf-8"><body style="font:16px sans-serif;margin:0;background:#f6f7f9">${body}</body>`;
 
 // 40 pages of 20 posts, 3 hours apart per page: 5 days of feed.
 const X_PAGES = 40;
@@ -123,36 +123,43 @@ export async function until(check, what, ms = 15000) {
   }
 }
 
-export async function launch() {
-  const requests = [];
-  const flags = { xLimited: false };
-  const routes = makeRoutes(flags);
+// Answers for every host in routes over HTTPS, noting each address in requests.
+export async function serve(routes, requests) {
   const server = https.createServer({ key: readFileSync(`${work}/key.pem`), cert: readFileSync(`${work}/cert.pem`) }, (req, res) => {
     const url = new URL(req.url, `https://${req.headers.host}`);
     requests.push(url.href);
     const a = routes[url.hostname]?.(url, req) ?? { status: 404, html: 'none' };
     if (a.redirect) return res.writeHead(302, { location: a.redirect }).end();
     const headers = {
-      'content-type': a.json ? 'application/json' : a.image ? 'image/svg+xml' : 'text/html',
+      'content-type': a.json ? 'application/json' : a.image ? 'image/svg+xml' : a.css ? 'text/css' : 'text/html; charset=utf-8',
       ...(a.csp && { 'content-security-policy': a.csp }),
       ...(a.corp && { 'cross-origin-resource-policy': 'same-origin' }),
       ...(a.cors && { 'access-control-allow-origin': '*' }),
     };
-    res.writeHead(a.status ?? 200, headers).end(a.json ? JSON.stringify(a.json) : a.image ? picture(url.href) : a.html);
+    res.writeHead(a.status ?? 200, headers).end(a.json ? JSON.stringify(a.json) : a.image ? picture(url.href) : a.css ?? a.html);
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  return server;
+}
 
-  const extension = path.join(here, '..', '..', 'extension');
-  const context = await chromium.launchPersistentContext(mkdtempSync(path.join(work, 'profile-')), {
-    channel: 'chromium',
-    headless: true,
-    ignoreHTTPSErrors: true,
+export const open = (extension, server, options) => chromium.launchPersistentContext(mkdtempSync(path.join(work, 'profile-')), {
+  channel: 'chromium',
+  headless: true,
+  ignoreHTTPSErrors: true,
+  args: [
+    `--disable-extensions-except=${extension}`, `--load-extension=${extension}`,
+    `--host-resolver-rules=MAP * 127.0.0.1:${server.address().port}`, '--ignore-certificate-errors', '--no-proxy-server',
+  ],
+  ...options,
+});
+
+export async function launch() {
+  const requests = [];
+  const flags = { xLimited: false };
+  const server = await serve(makeRoutes(flags), requests);
+  const context = await open(path.join(here, '..', '..', 'extension'), server, {
     viewport: { width: 1280, height: 860 },
     deviceScaleFactor: SHOTS ? 2 : 1,
-    args: [
-      `--disable-extensions-except=${extension}`, `--load-extension=${extension}`,
-      `--host-resolver-rules=MAP * 127.0.0.1:${server.address().port}`, '--ignore-certificate-errors', '--no-proxy-server',
-    ],
   });
   context.setDefaultTimeout(8000);
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));

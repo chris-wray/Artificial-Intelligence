@@ -5,7 +5,30 @@ A browser extension that takes the algorithm out of your social feeds.
 - **Newest first.** Open a site's home page and you land on its chronological feed instead of the ranked one.
 - **Top of the hour, day, week, month, year or all time.** One list across your sites, sorted by votes, the way old Reddit did it. Also New, Rising and Most discussed.
 
-## Install
+## Reddit on your phone
+
+Phone apps don't allow add-ons, so this replaces the Reddit app with Reddit in your phone's browser. It opens old Reddit, rebuilt to fit a phone, with one bar at the bottom: New, or Top by hour, day, week, month, year or all time. It remembers your last choice, drops the ads, and follows your phone's dark mode.
+
+It's one script, [`phone/unalgo-reddit.user.js`](phone/unalgo-reddit.user.js), run by a free add-on. Install link:
+https://raw.githubusercontent.com/chris-wray/Artificial-Intelligence/claude/dazzling-meitner-efdd9o/unalgo/phone/unalgo-reddit.user.js
+
+**iPhone** (iOS 17.2 or later)
+
+1. Install [Userscripts](https://apps.apple.com/us/app/userscripts/id1463298887) from the App Store and open it once.
+2. Settings → Apps → Safari → Extensions → Userscripts: turn it on and allow it on all websites, or at least reddit.com and githubusercontent.com.
+3. Open the install link in Safari, tap the button beside the address, tap Userscripts, then install.
+4. Go to reddit.com and sign in.
+5. Share → Add to Home Screen, and turn **off** "Open as Web App". Web apps can't run Safari extensions.
+
+**Android**
+
+1. Install Firefox, then add Tampermonkey or Violentmonkey from its Extensions menu.
+2. Open the install link in Firefox and tap Install.
+3. Go to reddit.com and sign in, then menu → Add to Home screen.
+
+Reddit only shows old Reddit to signed-in members, and has said it plans changes to it. If old Reddit goes, so does this.
+
+## Install on a computer
 
 Chrome, Edge, Brave (version 121 or later):
 
@@ -15,8 +38,6 @@ Chrome, Edge, Brave (version 121 or later):
 4. Sign in to your sites as usual, then click the UnAlgo icon.
 
 Firefox 140 or later: `about:debugging` → This Firefox → Load Temporary Add-on → pick `extension/manifest.json`. Firefox forgets it on restart unless it's signed by Mozilla.
-
-It works on these sites in a browser. It can't change their phone apps, which don't allow add-ons.
 
 ## What it does on each site
 
@@ -56,7 +77,7 @@ Posts stay in this browser. There is no server, account or tracking. The only re
 
 ## Known limits
 
-- **It hasn't been run against the live sites yet.** Tests use local stand-ins built from the response formats that yt-dlp, gallery-dl and youtubei.js read. Addresses for Threads, Facebook and TikTok are the least certain.
+- **It hasn't been run against the live sites yet.** Tests use local stand-ins built from the response formats that yt-dlp, gallery-dl and youtubei.js read, and for the phone script from Reddit's published source code, which is from 2017. Addresses for Threads, Facebook and TikTok are the least certain.
 - YouTube dates and counts are read from English text ("3 days ago"), so YouTube must be set to English.
 - Reddit needs you signed in. It has said it plans changes to old Reddit and to its public data, which could end this.
 - When a site changes, `extension/sites.js` holds the addresses and `extension/lib/parse.js` the response formats.
